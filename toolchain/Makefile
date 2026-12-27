@@ -12,6 +12,9 @@ endif
 OUT      ?= /opt/toolchains
 WORKDIR  ?= /tmp/toolchain-build
 MCM_DIR  ?= $(WORKDIR)/musl-cross-make
+# musl-cross-make downloads this one file from git.savannah.gnu.org, which often answers 404 or 502.
+# This is GNU config's config.sub at revision 3d5db9ebe860, the one v0.9.11 asks for.
+CONFIG_SUB := $(CURDIR)/config.sub
 KERN_TAR ?= $(WORKDIR)/linux-$(KERNEL_VER).tar.xz
 KERN_DIR ?= $(WORKDIR)/linux-$(KERNEL_VER)
 
@@ -69,6 +72,11 @@ musl-cross-make-$(1):
 	cd "$(MCM_DIR)" && git fetch --all --tags
 	cd "$(MCM_DIR)" && git checkout "$(MUSL_CROSS_MAKE_REF)"
 	rm -f "$(MCM_DIR)/config.mak"
+	# Use our copy only when it is the revision this musl-cross-make asks for; else it downloads its own.
+	cd "$(MCM_DIR)" && rev=$$$$(sed -n 's/^CONFIG_SUB_REV *= *//p' Makefile) && \
+	  if echo "$$$$(cut -d' ' -f1 "hashes/config.sub.$$$$rev.sha1")  $(CONFIG_SUB)" | sha1sum -c -; then \
+	    mkdir -p sources && cp "$(CONFIG_SUB)" sources/config.sub; \
+	  fi
 	cd "$(MCM_DIR)" && make -j$(JOBS) TARGET=$$(TC_TRIPLE_$(1))
 	cd "$(MCM_DIR)" && make -j$(JOBS) TARGET=$$(TC_TRIPLE_$(1)) install
 	rm -rf "$$(TC_PREFIX_$(1))"
